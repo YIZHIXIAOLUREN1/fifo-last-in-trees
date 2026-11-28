@@ -8,7 +8,8 @@ import subprocess
 
 
 ESSENTIAL = {
-    "FifoOrder.lean": {"fixedReplay_iff_siblingConditions", "queueRun_iff_layerRun", "layerOrder_of_queueRun"},
+    "FifoOrder.lean": {"fixedReplay_iff_siblingConditions", "queueRun_iff_layerRun", "layerOrder_of_queueRun",
+                       "fifoDecoration_unique"},
     "FifoCounting.lean": {"rankInclusionExclusion", "rankOntoIffDistinct", "groupShufflesQuotient",
                           "groupShufflesDistinct", "memGroupShufflesIff", "fifoCountingFormula"},
     "FifoMarkers.lean": {"all_accepted_strict", "accepted_violation", "summarize_bad"},

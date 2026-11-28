@@ -740,6 +740,135 @@ theorem fixedReplay_iff_siblingConditions {root : V} {edge direction : V → V �
   exact (replay.trans localComparisons_iff_extends).trans
     (and_congr_right fun _ => extends_iff_siblingArcs levels ordered discovery blocks)
 
+private theorem graphReplayFacts {edge : V → V → Prop} {root : V} {batch : V → List V}
+    {scanned pending output : List V} (run : GraphQueueRun edge root batch scanned pending output) :
+    QueueRun batch pending output ∧ ∀ u, u ∈ output → ∀ v, ¬ Before v v (batch u) := by
+  induction run with
+  | done => exact ⟨QueueRun.done, by intro _ mem; cases mem⟩
+  | step _ clean _ ih =>
+    refine ⟨QueueRun.step ih.1, ?_⟩
+    intro u mem v
+    rcases List.mem_cons.mp mem with eq | tail
+    · subst u
+      exact clean v
+    · exact ih.2 u tail v
+
+private theorem queueOutput_has_pending_prefix {batch : V → List V} {pending output : List V}
+    (run : QueueRun batch pending output) : ∃ tail, output = pending ++ tail := by
+  obtain ⟨tail, eq, _⟩ := (drainFront batch pending [] output).mp (by simpa using run)
+  exact ⟨tail, eq⟩
+
+private theorem append_cancel_left {pre left right : List V} (eq : pre ++ left = pre ++ right) :
+    left = right := by
+  induction pre with
+  | nil => exact eq
+  | cons u pre ih => exact ih (List.cons.inj eq).2
+
+private theorem head_not_in_tail {a : V} {xs : List V} (clean : ∀ v, ¬ Before v v (a :: xs)) :
+    a ∉ xs := by
+  intro mem
+  obtain ⟨pre, post, eq⟩ := split_of_mem mem
+  exact clean a ⟨[], pre, post, congrArg (List.cons a) eq⟩
+
+private theorem prefixes_eq_of_same_members {xs ys left right : List V}
+    (eq : xs ++ left = ys ++ right) (same : ∀ v, v ∈ xs ↔ v ∈ ys)
+    (cleanX : ∀ v, ¬ Before v v xs) (cleanY : ∀ v, ¬ Before v v ys) : xs = ys := by
+  induction xs generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons b rest =>
+      have bad := (same b).mpr (List.mem_cons.mpr (Or.inl rfl))
+      cases bad
+  | cons a xs ih =>
+    cases ys with
+    | nil =>
+      have bad := (same a).mp (List.mem_cons.mpr (Or.inl rfl))
+      cases bad
+    | cons b ys =>
+      change a :: (xs ++ left) = b :: (ys ++ right) at eq
+      obtain ⟨head, tail⟩ := List.cons.inj eq
+      subst b
+      have sameTail : ∀ v, v ∈ xs ↔ v ∈ ys := by
+        intro v
+        constructor
+        · intro mem
+          have both := (same v).mp (List.mem_cons.mpr (Or.inr mem))
+          rcases List.mem_cons.mp both with head | rest
+          · subst v
+            exact False.elim (head_not_in_tail cleanX mem)
+          · exact rest
+        · intro mem
+          have both := (same v).mpr (List.mem_cons.mpr (Or.inr mem))
+          rcases List.mem_cons.mp both with head | rest
+          · subst v
+            exact False.elim (head_not_in_tail cleanY mem)
+          · exact rest
+      exact congrArg (List.cons a) (ih tail sameTail
+        (fun v h => cleanX v (before_append_right (xs := [a]) h))
+        (fun v h => cleanY v (before_append_right (xs := [a]) h)))
+
+/-- The pending queue and the output after a scan fix the order inside its
+    batch: each replay's batch is a prefix after the same pending vertices. -/
+theorem graphReplay_batches_unique {edge : V → V → Prop} {root : V} {batch₁ batch₂ : V → List V}
+    {scanned pending output : List V} (run₁ : GraphQueueRun edge root batch₁ scanned pending output)
+    (run₂ : GraphQueueRun edge root batch₂ scanned pending output) :
+    ∀ u, u ∈ output → batch₁ u = batch₂ u := by
+  induction run₁ with
+  | done => intro _ mem; cases mem
+  | @step scanned u pending output fresh₁ clean₁ next₁ ih =>
+    intro v mem
+    cases run₂ with
+    | step fresh₂ clean₂ next₂ =>
+      obtain ⟨tail₁, eq₁⟩ := queueOutput_has_pending_prefix (graphReplayFacts next₁).1
+      obtain ⟨tail₂, eq₂⟩ := queueOutput_has_pending_prefix (graphReplayFacts next₂).1
+      have combined := eq₁.symm.trans eq₂
+      rw [List.append_assoc, List.append_assoc] at combined
+      have batchEq := prefixes_eq_of_same_members (append_cancel_left combined)
+        (fun w => (fresh₁ w).trans (fresh₂ w).symm) clean₁ clean₂
+      rcases List.mem_cons.mp mem with head | rest
+      · subst v
+        exact batchEq
+      · exact ih (batchEq.symm ▸ next₂) v rest
+
+/-- A complete indexed FIFO output determines all nonroot discovery parents,
+    the horizontal direction predicate, and the ordered discovery batches. -/
+theorem fifoDecoration_unique {root : V} {edge direction₁ direction₂ : V → V → Prop}
+    {level rank : V → Nat} {first₁ first₂ : V → V} {batch₁ batch₂ : V → List V}
+    {output : List V} (levels : BFSLevels root edge level) (indexed : Indexed rank output)
+    (discovery₁ : PreviousParent root edge level first₁) (discovery₂ : PreviousParent root edge level first₂)
+    (choices₁ : Directions edge level direction₁) (choices₂ : Directions edge level direction₂)
+    (orientation₁ : DirectionComparisons direction₁ rank) (orientation₂ : DirectionComparisons direction₂ rank)
+    (owners₁ : ∀ u v, v ∈ batch₁ u ↔ v ≠ root ∧ first₁ v = u)
+    (owners₂ : ∀ u v, v ∈ batch₂ u ↔ v ≠ root ∧ first₂ v = u)
+    (run₁ : GraphQueueRun edge root batch₁ [] [root] output)
+    (run₂ : GraphQueueRun edge root batch₂ [] [root] output) :
+    (∀ v, v ≠ root → first₁ v = first₂ v) ∧ direction₁ = direction₂ ∧ batch₁ = batch₂ := by
+  obtain ⟨queue₁, clean₁⟩ := graphReplayFacts run₁
+  obtain ⟨queue₂, clean₂⟩ := graphReplayFacts run₂
+  have ordered₁ := (layerOrder_of_queueRun levels discovery₁ indexed queue₁ owners₁).1
+  have ordered₂ := (layerOrder_of_queueRun levels discovery₂ indexed queue₂ owners₂).1
+  have fresh₁ := (graphQueue_iff_freshAt indexed queue₁ (fun u => clean₁ u (indexed.covers u))).mp run₁
+  have fresh₂ := (graphQueue_iff_freshAt indexed queue₂ (fun u => clean₂ u (indexed.covers u))).mp run₂
+  refine ⟨?_, ?_, ?_⟩
+  · intro v nonroot
+    exact freshAt_unique ordered₁.injective
+      ((fresh₁ (first₁ v) v).mp ((owners₁ (first₁ v) v).mpr ⟨nonroot, rfl⟩))
+      ((fresh₂ (first₂ v) v).mp ((owners₂ (first₂ v) v).mpr ⟨nonroot, rfl⟩))
+  · funext u v
+    apply propext
+    constructor
+    · intro dir
+      have ⟨adj, same⟩ := choices₁.supported u v dir
+      exact (sameLayerDirection_iff_earlier ordered₂ choices₂ orientation₂ same).mpr
+        ⟨adj, orientation₁ u v dir⟩
+    · intro dir
+      have ⟨adj, same⟩ := choices₂.supported u v dir
+      exact (sameLayerDirection_iff_earlier ordered₁ choices₁ orientation₁ same).mpr
+        ⟨adj, orientation₂ u v dir⟩
+  · funext u
+    exact graphReplay_batches_unique run₁ run₂ u (indexed.covers u)
+
 #print axioms queueRun_iff_layerRun
 #print axioms childBefore_of_parentBefore
 #print axioms graphQueue_iff_freshAt
@@ -752,5 +881,7 @@ theorem fixedReplay_iff_siblingConditions {root : V} {edge direction : V → V �
 #print axioms firstSplit_exists
 #print axioms firstSplit_unique
 #print axioms fixedReplay_iff_siblingConditions
+#print axioms graphReplay_batches_unique
+#print axioms fifoDecoration_unique
 
 end LastIn.Fifo

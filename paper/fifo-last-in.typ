@@ -6,7 +6,8 @@
 #show heading.where(level: 1): set text(size: 16pt)
 #let thm(name, body) = block(breakable: true, above: 0.7em, below: 0.6em, [*#name.* #body])
 #let ref(url, body) = link(url, body)
-#align(center)[#text(20pt, weight: "bold", hyphenate: false)[Recognizing and counting FIFO breadth-first orders with a prescribed last-in tree] \
+#align(center)[#set par(justify: false)
+  #text(20pt, weight: "bold", hyphenate: false)[Recognizing and counting FIFO breadth-first orders with a prescribed last-in tree] \
   #v(4pt) Research preprint • 28 November 2026]
 
 *Abstract.* Fix a spanning tree and a start vertex of a connected graph. In which ordinary breadth-first traversals is the parent of each vertex its last previously visited neighbor? We give a linear-time recognition algorithm for each fixed treewidth, and a polynomial-bit-time algorithm to count the distinct vertex orders. Recognition is fixed-parameter tractable in treewidth; exact counting is in XP and has no FPT algorithm unless FPT = W[1]. The lower bound already holds on bipartite instances of prescribed tree height two. Our construction represents a queue order by a discovery tree, horizontal edge directions and one order of the children per vertex. It sums over these choices without counting adjacency-list permutations. With precedence constraints the governing width is that of the augmented input. We obtain visit-position profiles, earliest and latest positions, duplicate-free enumeration with parameterized delay, and exact uniform generation at fixed width.
