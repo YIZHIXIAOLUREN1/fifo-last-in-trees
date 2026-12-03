@@ -1,77 +1,85 @@
 {
-  "source_commit": "15cff85e95497f71ecdffedc66caca3b01feaf79",
-  "verified_at_utc": "2026-11-28T14:58:31.457747+00:00",
+  "source_commit": "383eead2cd4725f967ae36855c611456607b4235",
+  "verified_at_utc": "2026-12-03T16:22:30.571826+00:00",
   "python": "3.10.11",
   "system": "Windows",
   "tests": [
     {
-      "test": "src/audit_fifo_queries.py",
+      "test": "README.md",
+      "executed_on_commit": "383eead2cd4725f967ae36855c611456607b4235",
       "exit_code": 0,
-      "seconds": 284.799,
+      "seconds": 1.255,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "output": []
+    },
+    {
+      "test": "src/audit_fifo_queries.py",
+      "executed_on_commit": "383eead2cd4725f967ae36855c611456607b4235",
+      "exit_code": 0,
+      "seconds": 272.144,
       "output_sha256": "5fc716ef05e235d3b5e28b82d0143d90297951deb11dcdbdbe3620ee3174c1e8",
       "output": [
         "{'families queried': 543, 'empty families': 385, 'positions queried': 2166, 'distinct indices decoded': 223}"
-      ],
-      "executed_on_commit": "42fc45e5596522815b226b027bfeae37d9518681"
+      ]
     },
     {
       "test": "src/audit_fifo_adversarial.py",
+      "executed_on_commit": "383eead2cd4725f967ae36855c611456607b4235",
       "exit_code": 0,
-      "seconds": 15.416,
-      "output_sha256": "b460431279b3731f09abbe8cae924b7533db858e12a8432225c43707ca645b48",
+      "seconds": 15.247,
+      "output_sha256": "844f7979f754b931202ad61462d4dbe6b970706f95a456ef8b08c9803fc8aeeb",
       "output": [
-        "{'invalid budgets rejected': 2, 'natural posets (1..4 elements)': 50, 'accepted reduction orders': 6367, 'graph/order/target fill checks': 614400, 'fill checks attaining +1': 258000, 'residual prefix equalities': 1431, 'residual count differs from completions': 231, 'pairs of three-element posets': 49, 'production residual rank counts': 16, 'unequal-block decoder indices': 6, 'position-gap fixtures': 1, 'forced sampler indices': 2, 'hybrid budget trials': 9, 'rank restarts before pinning': 3, 'rank restarts after pinning': 4, 'width-two order-dependent index checks': 4}"
-      ],
-      "executed_on_commit": "42fc45e5596522815b226b027bfeae37d9518681"
+        "{'invalid budgets rejected': 2, 'natural posets (1..4 elements)': 50, 'accepted reduction orders': 6367, 'projected pairs checked against root paths': 364104, 'discovery trees checked for projection': 5915, 'graph/order/target fill checks': 614400, 'fill checks attaining +1': 258000, 'residual prefix equalities': 1431, 'residual count differs from completions': 231, 'pairs of three-element posets': 49, 'production residual rank counts': 16, 'unequal-block decoder indices': 6, 'position-gap fixtures': 1, 'forced sampler indices': 2, 'hybrid budget trials': 9, 'rank restarts before pinning': 3, 'rank restarts after pinning': 4, 'width-two order-dependent index checks': 4}"
+      ]
     },
     {
       "test": "src/audit_fifo_diamonds.py",
+      "executed_on_commit": "383eead2cd4725f967ae36855c611456607b4235",
       "exit_code": 0,
-      "seconds": 0.161,
+      "seconds": 0.192,
       "output_sha256": "d26a3dfb6c789c6975e965d84a66f47a38819041a8b73a9af23077f872510f93",
       "output": [
         "level=1 vertices=4 edges=4 queue_states=3 FIFO_orders=1",
         "level=2 vertices=12 edges=16 queue_states=12 FIFO_orders=6",
         "level=3 vertices=44 edges=64 queue_states=2668 FIFO_orders=181440"
-      ],
-      "executed_on_commit": "42fc45e5596522815b226b027bfeae37d9518681"
+      ]
     },
     {
       "test": "lean/audit_fifo_lean.py",
-      "executed_on_commit": "15cff85e95497f71ecdffedc66caca3b01feaf79",
+      "executed_on_commit": "383eead2cd4725f967ae36855c611456607b4235",
       "exit_code": 0,
-      "seconds": 6.986,
-      "output_sha256": "3f1931f21a41a06178c2e3186b0abd2203dba9aa89b2c53eda78689659a74f0b",
+      "seconds": 8.413,
+      "output_sha256": "21a9b1aa5627828bbc93631bba60e6bc2ed2b7fd810396c8a4b8aa5b9feb62c7",
       "output": [
         "Lean (version 4.8.0, x86_64-w64-windows-gnu, commit df668f00e6c0, Release)",
-        "FifoOrder.lean: 14 kernel axiom reports checked",
+        "FifoOrder.lean: 21 kernel axiom reports checked",
         "FifoCounting.lean: 26 kernel axiom reports checked",
         "FifoMarkers.lean: 5 kernel axiom reports checked",
         "FifoQueries.lean: 4 kernel axiom reports checked",
         "FifoLower.lean: 9 kernel axiom reports checked",
         "FifoFold.lean: 4 kernel axiom reports checked",
-        "Total: 62"
+        "Total: 69"
       ]
     }
   ],
-  "typst_version_and_rebuilt_pdf_sha256": "0.15.2 0cbbf2b6fed2069f24c3498dab6bb405820609984b191e2909d522f154ea67ce",
+  "typst_version_and_rebuilt_pdf_sha256": "0.15.2 a439cfae6185ed2410598435e7c0006b03e079708c0f5409da5211c014ae4ec6",
   "source_sha256": {
     ".gitattributes": "3131783d82f971e1a661deab7c0888410a6cdf225968b5a0989816e70a1878c6",
     ".gitignore": "30d2ba72ff2bdad90283ebe42620955f7b114b4ca4af52d79b209af8051eb814",
-    "FORMALIZATION.md": "a679e158906bc0f9b1f9a9d937b2e35d2705e785b1958f4a5d8544282e8ca112",
-    "lean/audit_fifo_lean.py": "371106b37b54f8f2756e7c1dd7b4e96c7e48fe2d65d0c31b7f00d5aecfa39049",
+    "FORMALIZATION.md": "4b73c4a7dfb7086291677e839c3328344d76935aebe26b5b094ce4a360590f12",
+    "lean/audit_fifo_lean.py": "29027037e769d7a3624921e2b43ee7b7c90af0cb5f620a0de2670955c1762dae",
     "lean/FifoCounting.lean": "579588336f0d4368bae09ebe0a1e893d6ab9ad16997b6b581ab3855c396aa2c2",
     "lean/FifoFold.lean": "0c8f1fd73939e88b41026cafae19734af52ff17aff53925d832695e3cf16f7af",
     "lean/FifoLower.lean": "8e9230850c00240a855e1ef7c03123ec3809b24aa1bde473b36eb755f2654c28",
     "lean/FifoMarkers.lean": "63ffd4b31d97b6b6902138b816b5f2f63c30cd4045f402415687c4c3ab466b05",
-    "lean/FifoOrder.lean": "381baccead08b92ddeb95b3fb215c014449baf3402c3758e0d64b7140734199c",
+    "lean/FifoOrder.lean": "8d1f80ac05bd01c423d168eb39458dd3146e8aec99075cd4c515a363d09eda9b",
     "lean/FifoQueries.lean": "53f373800e7e5e523d65c34675fd6b6922c8def8f48f10ba72117e473d6ccbea",
     "lean/lean-toolchain": "61561b06f5587e027815fac8f59bf6ca160dfbf3f7372fc6297664acfd85b8c0",
-    "paper/fifo-last-in.pdf": "0cbbf2b6fed2069f24c3498dab6bb405820609984b191e2909d522f154ea67ce",
-    "paper/fifo-last-in.typ": "04fb9775fd60bdc84003d1a39c5baa91f7f6d02ffe7e82f3dff31d89d7fee27b",
-    "README.md": "fff730edb478966b0ff9f37a8664f29369e170d800959d46cbb998418eba8f46",
-    "REVIEW.md": "59eeaf415aa8a23324117c9a2446c6a1c595e76a979d97ca5eee70e8699fbd59",
-    "src/audit_fifo_adversarial.py": "f43314f377db65b363d27e78e190d96a7c1742cb18d3df304124fddab3b18d52",
+    "paper/fifo-last-in.pdf": "a439cfae6185ed2410598435e7c0006b03e079708c0f5409da5211c014ae4ec6",
+    "paper/fifo-last-in.typ": "b6388c00030a42f6f226b0cffaccd124290729e7130eddd73fb328662fa04316",
+    "README.md": "19cbb0eb5415f47dab80c57332affb7e5209e2802693d1b3c8b245050e3a5917",
+    "REVIEW.md": "2537b860a0bf03cce602d2f209c8d6dbb332670a95114d0e35c2622f24a76672",
+    "src/audit_fifo_adversarial.py": "739b835a1de6e042052ab1994580f8d3e0e27144b5f9ce17fc8599a274626fe1",
     "src/audit_fifo_diamonds.py": "b7f05cb536c0d7c23ea969f195e263140587e802120eedbf69c09b6cccca632f",
     "src/audit_fifo_queries.py": "4895f228ea8f17eac27cc47479b1f5408fc8a96b3e5c1e7bbe1f65f9e717b104",
     "src/fifo_hybrid.py": "797d7e34b1c234700fcb69c7e05b212badb020c835ea0d3351a7ecbea80b5611",
@@ -81,6 +89,8 @@
     "src/fifo_width_decision.py": "f4ff3a2a26a039a96b08f4aef5f8d10b87c896fd109328d64b87f95a603e1f52",
     "src/fifo_width_model.py": "c9280d1fbbdc6a62c204c99b1d4831fda0396872c87b81f82dc8c013a0076961",
     "src/fifo_width_term.py": "940c198756cf5f3595c9c49fb7f0b399de99677253a9d4360b27cbdb9a7a5e77",
-    "src/fifo_width_two.py": "c4530c40f207cf0e4fea6ce71d356bb07b8160e2b2075c9f1c6cc6ad65993a41"
+    "src/fifo_width_two.py": "c4530c40f207cf0e4fea6ce71d356bb07b8160e2b2075c9f1c6cc6ad65993a41",
+    "tools/check_release.py": "576b0ced7b6a0826b8445277ecfb0c5d63bb408aaaa52c3d4e90dabf1a6103d7",
+    "verification.json": "833829a44d8c5664597617c0def99169df50bba07e76d5f043e8e0f14b93a50b"
   }
 }
