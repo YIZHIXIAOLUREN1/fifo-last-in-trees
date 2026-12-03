@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import fifo_hybrid as hybrid
 import fifo_queries as queries
+from fifo_primitives import _batch_arcs, _jumps
 from fifo_queries import enumerate_orders, position_bounds, position_profile, sample_order, unrank_order
 
 
@@ -47,6 +48,43 @@ def natural_posets(vertices):
 def respects(order, relation):
     rank = {v: i for i, v in enumerate(order)}
     return all(u not in rank or v not in rank or rank[u] < rank[v] for u, v in relation)
+
+
+def check_projection(stats):
+    def check_tree(first, root):
+        paths = []
+        for vertex in range(len(first)):
+            path = [vertex]
+            while path[-1] != root:
+                path.append(first[path[-1]])
+            paths.append(path[::-1])
+        levels = [len(path) - 1 for path in paths]
+        jumps = _jumps(first, levels)
+        good, expected = [], set()
+        for u, path in enumerate(paths):
+            for v, other in enumerate(paths):
+                pair = (u, v)
+                if u == v or len(path) > len(other):
+                    assert _batch_arcs(levels, jumps, [pair]) is None
+                else:
+                    good.append(pair)
+                    arc = next((p for p in zip(path, other) if p[0] != p[1]), None)
+                    local = {arc} if len(path) == len(other) else set()
+                    assert _batch_arcs(levels, jumps, [pair]) == local
+                    expected.update(local)
+                stats["projected pairs checked against root paths"] += 1
+        assert _batch_arcs(levels, jumps, good + good) == expected
+        assert _batch_arcs(levels, jumps, good + [(root, root)]) is None
+        stats["discovery trees checked for projection"] += 1
+
+    for size in range(1, 9):
+        for parents in product(*(range(v) for v in range(1, size))):
+            check_tree((0, *parents), 0)
+    # Two long paths require simultaneous jumps across power-of-two boundaries.
+    # Reverse the labels so the root and the internal parents need not come first.
+    first = [0, *range(17), 0, *range(18, 34)]
+    last = len(first) - 1
+    check_tree([last - p for p in reversed(first)], last)
 
 
 def check_lower_bound(stats):
@@ -227,6 +265,7 @@ def main():
         else:
             raise AssertionError("negative budget accepted")
     check_lower_bound(stats)
+    check_projection(stats)
     check_fill(stats)
     check_residuals(stats)
     check_residual_decoder(stats)

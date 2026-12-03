@@ -9,7 +9,9 @@ import subprocess
 
 ESSENTIAL = {
     "FifoOrder.lean": {"fixedReplay_iff_siblingConditions", "queueRun_iff_layerRun", "layerOrder_of_queueRun",
-                       "fifoDecoration_unique"},
+                       "fifoDecoration_unique", "jumpRow_depth", "binarySplit_correct",
+                       "projectComparisons_correct", "fixedReplay_iff_binaryProjection",
+                       "treeWord_queue_and_index", "treeWord_replay_iff_projection", "witnessFromOrder_iff"},
     "FifoCounting.lean": {"rankInclusionExclusion", "rankOntoIffDistinct", "groupShufflesQuotient",
                           "groupShufflesDistinct", "memGroupShufflesIff", "fifoCountingFormula"},
     "FifoMarkers.lean": {"all_accepted_strict", "accepted_violation", "summarize_bad"},

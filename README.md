@@ -6,7 +6,7 @@ A research preprint, Lean proofs of the combinatorial core, and a Python referen
 
 ## Results
 
-For treewidth (k), recognition and construction admit (f(k)(n+m)) time on a word RAM. The Python witness builder uses binary lifting with logarithmic projection overhead. Exact counting is in XP in treewidth and cannot be FPT unless FPT = W[1]. The reduction already works on bipartite instances of prescribed tree height two.
+For treewidth $k$, recognition and construction admit $f(k)(n+m)$ time on a word RAM. The Python witness builder uses binary lifting with logarithmic projection overhead. Appendix A proves that a permutation passes the computed sibling constraints and the incoming-parent check exactly when the reconstructed graph queue realizes the fixed decoration and prescribed last parents. Lean checks the reconstruction from the permutation through the complete queue word. Exact counting is in XP in treewidth and cannot be FPT unless FPT = W[1]. The reduction already works on bipartite instances of prescribed tree height two.
 
 The paper also treats input precedence constraints at the width of the comparison-augmented graph, exact visit-position distributions, earliest/latest positions, enumeration with FPT delay, deterministic unranking and exact uniform sampling at fixed width. Position support can have gaps on five vertices. An adaptive exact counter and an independent layer-queue oracle both give **181,440** orders for the documented 44-vertex diamond.
 
@@ -24,8 +24,10 @@ parents = (-1, 0, 0, 0, 3)
 edges = [(a, b) for a in (0, 4) for b in (1, 2, 3)]
 assert adaptive_count(parents, edges) == 2
 assert position_profile(parents, edges, 1) == [0, 1, 1, 0, 0]
-assert constrained_count(parents, edges, before=[(2, 1)]) == 1
-assert constrained_order(parents, edges, before=[(2, 1)]) == [0, 2, 1, 3, 4]
+# The comparison between 2 and 1 raises the augmented width to three.
+query = dict(before=[(2, 1)], elimination=(3, 1, 2, 0, 4))
+assert constrained_count(parents, edges, **query) == 1
+assert constrained_order(parents, edges, **query) == [0, 2, 1, 3, 4]
 assert {tuple(unrank_order(parents, edges, i)) for i in range(2)} == {
     (0, 1, 2, 3, 4), (0, 2, 1, 3, 4)}
 ```
@@ -43,6 +45,12 @@ The paper is written in Typst. To rebuild using the Python binding:
 
 ```sh
 uv run --isolated --with typst==0.15.2 python -c "import typst; typst.compile('paper/fifo-last-in.typ', output='paper/fifo-last-in.pdf')"
+```
+
+To run the Python example above and all four audit programs on a clean archive of the checked-out commit, rebuild the paper byte for byte and save the hashes and outputs, run this command from the repository root. It requires Git, Python, uv and Lean 4.8.0.
+
+```sh
+python tools/check_release.py . /path/to/lean-4.8.0/bin/lean my-verification.json
 ```
 
 ## Status and provenance

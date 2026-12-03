@@ -869,6 +869,441 @@ theorem fifoDecoration_unique {root : V} {edge direction₁ direction₂ : V →
   · funext u
     exact graphReplay_batches_unique run₁ run₂ u (indexed.covers u)
 
+/-- Row i of the binary lifting table. Each new row indexes its predecessor twice. -/
+def jumpRow (first : V → V) : Nat → V → V
+  | 0 => first
+  | i + 1 => fun v => jumpRow first i (jumpRow first i v)
+
+/-- The rows in lookup order, from largest jump to smallest. -/
+def jumpRows (first : V → V) : Nat → List (V → V)
+  | 0 => []
+  | i + 1 => jumpRow first i :: jumpRows first i
+
+def scanRows [DecidableEq V] : List (V → V) → V → V → V × V
+  | [], u, v => (u, v)
+  | row :: rows, u, v =>
+    if row u = row v then scanRows rows u v else scanRows rows (row u) (row v)
+
+theorem jumpRow_depth {root : V} {edge : V → V → Prop} {level : V → Nat} {first : V → V}
+    (levels : BFSLevels root edge level) (discovery : PreviousParent root edge level first)
+    (atRoot : first root = root) (i : Nat) (v : V) :
+    level (jumpRow first i v) = level v - 2 ^ i := by
+  induction i generalizing v with
+  | zero =>
+    simp only [jumpRow, Nat.pow_zero]
+    by_cases h : v = root
+    · subst v
+      rw [atRoot, levels.rootZero]
+    · have := (discovery v h).2
+      omega
+  | succ i ih =>
+    simp only [jumpRow, ih, Nat.pow_succ, Nat.mul_two]
+    omega
+
+private theorem split_before_jump {first : V → V} (i : Nat) {u v s t : V}
+    (different : jumpRow first i u ≠ jumpRow first i v)
+    (split : FirstSplit first (jumpRow first i u) (jumpRow first i v) s t) :
+    FirstSplit first u v s t := by
+  induction i generalizing u v with
+  | zero => exact .deeper different split
+  | succ i ih =>
+    have firstDifferent : jumpRow first i u ≠ jumpRow first i v :=
+      fun eq => different (congrArg (jumpRow first i) eq)
+    exact ih firstDifferent (ih different split)
+
+private theorem scanRows_split [DecidableEq V] {first : V → V} (n : Nat) {u v : V}
+    (different : u ≠ v) (meet : jumpRow first n u = jumpRow first n v) :
+    FirstSplit first u v (scanRows (jumpRows first n) u v).1
+      (scanRows (jumpRows first n) u v).2 := by
+  induction n generalizing u v with
+  | zero => exact .siblings meet different
+  | succ n ih =>
+    simp only [jumpRows, scanRows]
+    by_cases eq : jumpRow first n u = jumpRow first n v
+    · rw [if_pos eq]
+      exact ih different eq
+    · rw [if_neg eq]
+      exact split_before_jump n eq (ih eq meet)
+
+/-- At a depth bound of 2^n both paths have reached the self-parented root.
+    Descending row lookup therefore returns the unique separating siblings. -/
+theorem binarySplit_correct [DecidableEq V] {root : V} {edge : V → V → Prop} {level : V → Nat}
+    {first : V → V} (levels : BFSLevels root edge level) (discovery : PreviousParent root edge level first)
+    (atRoot : first root = root) (n : Nat) {u v : V} (same : level u = level v)
+    (different : u ≠ v) (depth : level u ≤ 2 ^ n) :
+    FirstSplit first u v (scanRows (jumpRows first n) u v).1 (scanRows (jumpRows first n) u v).2 := by
+  apply scanRows_split n different
+  have toRoot (w : V) (bound : level w ≤ 2 ^ n) : jumpRow first n w = root :=
+    levels.onlyRoot _ ((jumpRow_depth levels discovery atRoot n w).trans (Nat.sub_eq_zero_of_le bound))
+  exact (toRoot u depth).trans (toRoot v (same ▸ depth)).symm
+
+/-- Mirror the three cases of the concrete comparison projector. Repeated
+    arcs may be retained because every occurrence imposes the same inequality. -/
+def projectComparisons [DecidableEq V] (level : V → Nat) (rows : List (V → V)) :
+    List (V × V) → Option (List (V × V))
+  | [] => some []
+  | (u, v) :: rest =>
+    if u = v ∨ level v < level u then none
+    else if level u = level v then
+      (projectComparisons level rows rest).map (List.cons (scanRows rows u v))
+    else projectComparisons level rows rest
+
+def honors (rank : V → Nat) (pairs : List (V × V)) : Prop :=
+  ∀ p ∈ pairs, rank p.1 < rank p.2
+
+def honorsProjection (rank : V → Nat) : Option (List (V × V)) → Prop
+  | none => False
+  | some pairs => honors rank pairs
+
+private theorem honors_cons (rank : V → Nat) (p : V × V) (ps : List (V × V)) :
+    honors rank (p :: ps) ↔ rank p.1 < rank p.2 ∧ honors rank ps := by
+  simp [honors, List.mem_cons, forall_eq_or_imp]
+
+private theorem honors_prepend (rank : V → Nat) (p : V × V) (ps : Option (List (V × V))) :
+    honorsProjection rank (ps.map (List.cons p)) ↔ rank p.1 < rank p.2 ∧ honorsProjection rank ps := by
+  cases ps with
+  | none => simp [honorsProjection]
+  | some ps => exact honors_cons rank p ps
+
+theorem projectComparisons_correct [DecidableEq V] {root : V} {edge : V → V → Prop}
+    {level rank : V → Nat} {first : V → V} (levels : BFSLevels root edge level)
+    (discovery : PreviousParent root edge level first) (atRoot : first root = root)
+    (ordered : LayeredRanks level rank) (blocks : ParentBlocks level rank first)
+    (n : Nat) (depth : ∀ v, level v ≤ 2 ^ n) (pairs : List (V × V)) :
+    honorsProjection rank (projectComparisons level (jumpRows first n) pairs) ↔ honors rank pairs := by
+  induction pairs with
+  | nil => rfl
+  | cons p rest ih =>
+    obtain ⟨u, v⟩ := p
+    rw [honors_cons, projectComparisons]
+    by_cases bad : u = v ∨ level v < level u
+    · rw [if_pos bad]
+      change False ↔ rank u < rank v ∧ _
+      constructor
+      · exact False.elim
+      · rintro ⟨early, _⟩
+        rcases bad with rfl | reversed
+        · exact Nat.lt_irrefl _ early
+        · exact Nat.lt_asymm early (ordered.shallowFirst _ _ reversed)
+    · rw [if_neg bad]
+      by_cases same : level u = level v
+      · rw [if_pos same, honors_prepend, ih]
+        have split := binarySplit_correct levels discovery atRoot n same (fun eq => bad (Or.inl eq)) (depth u)
+        exact and_congr (order_iff_at_firstSplit levels discovery blocks same split).symm Iff.rfl
+      · rw [if_neg same, ih]
+        have forward : level u < level v := by
+          have := fun h => bad (Or.inr h)
+          omega
+        exact ⟨fun h => ⟨ordered.shallowFirst u v forward, h⟩, And.right⟩
+
+/-- The actual row lookup and list projection can replace the abstract
+    sibling relation when checking a candidate discovery-tree queue. -/
+theorem fixedReplay_iff_binaryProjection [DecidableEq V] {root : V} {edge direction : V → V → Prop}
+    {level rank : V → Nat} {first last : V → V} {batch : V → List V} {output : List V}
+    (levels : BFSLevels root edge level) (discovery : PreviousParent root edge level first)
+    (atRoot : first root = root) (directions : Directions edge level direction)
+    (indexed : Indexed rank output) (queue : QueueRun batch [root] output)
+    (clean : ∀ u v, ¬ Before v v (batch u)) (owners : ∀ u v, v ∈ batch u ↔ v ≠ root ∧ first v = u)
+    (n : Nat) (depth : ∀ v, level v ≤ 2 ^ n) (pairs : List (V × V))
+    (listed : ∀ u v, (u, v) ∈ pairs ↔ LocalArc root edge direction level first last u v) :
+    (GraphQueueRun edge root batch [] [root] output ∧ DirectionComparisons direction rank ∧
+      LastNeighbor root edge rank last) ↔
+    (ParentIncoming root edge direction level last ∧
+      honorsProjection rank (projectComparisons level (jumpRows first n) pairs)) := by
+  obtain ⟨ordered, blocks⟩ := layerOrder_of_queueRun levels discovery indexed queue owners
+  rw [projectComparisons_correct levels discovery atRoot ordered blocks n depth]
+  apply (fixedReplay_iff_localComparisons levels ordered discovery directions indexed queue clean owners).trans
+  apply localComparisons_iff_extends.trans
+  apply and_congr_right
+  intro _
+  exact ⟨fun h p mem => h _ _ ((listed p.1 p.2).mp mem),
+    fun h u v arc => h (u, v) ((listed u v).mpr arc)⟩
+
+/-- Number of occurrences and first position in a finite word. -/
+def occurrences [DecidableEq V] (v : V) : List V → Nat
+  | [] => 0
+  | u :: xs => (if v = u then 1 else 0) + occurrences v xs
+
+def position [DecidableEq V] (v : V) : List V → Nat
+  | [] => 0
+  | u :: xs => if v = u then 0 else position v xs + 1
+
+private theorem occurrences_append [DecidableEq V] (v : V) (xs ys : List V) :
+    occurrences v (xs ++ ys) = occurrences v xs + occurrences v ys := by
+  induction xs with
+  | nil => simp [occurrences]
+  | cons u xs ih => simp [occurrences, ih, Nat.add_assoc]
+
+private theorem occurrences_pos_iff [DecidableEq V] (v : V) (xs : List V) :
+    0 < occurrences v xs ↔ v ∈ xs := by
+  induction xs with
+  | nil => simp [occurrences]
+  | cons u xs ih =>
+    by_cases h : v = u <;> simp [occurrences, h, List.mem_cons, ih] <;> omega
+
+private theorem position_after [DecidableEq V] (v : V) (xs tail : List V)
+    (absent : occurrences v xs = 0) : position v (xs ++ v :: tail) = xs.length := by
+  induction xs with
+  | nil => simp [position]
+  | cons u xs ih =>
+    by_cases h : v = u
+    · simp [occurrences, h] at absent
+      omega
+    · simp [occurrences, h] at absent
+      simp [position, h, ih absent]
+
+private theorem earlier_position [DecidableEq V] {xs : List V} {u v : V}
+    (unique : ∀ w, occurrences w xs ≤ 1) (h : Before u v xs) :
+    position u xs < position v xs := by
+  obtain ⟨pre, mid, post, rfl⟩ := h
+  have onceU := unique u
+  have onceV := unique v
+  simp only [occurrences_append, occurrences, eq_self, if_true] at onceU onceV
+  have firstU := position_after u pre (mid ++ v :: post) (by omega)
+  have firstV := position_after v (pre ++ u :: mid) post (by
+    simp only [occurrences_append, occurrences]
+    omega)
+  simp only [List.append_assoc, List.cons_append] at firstV
+  rw [firstU, firstV, List.length_append, List.length_cons]
+  omega
+
+private theorem indexed_of_once [DecidableEq V] {xs : List V} (once : ∀ v, occurrences v xs = 1) :
+    Indexed (fun v => position v xs) xs := by
+  have covers (v : V) := (occurrences_pos_iff v xs).mp (by rw [once]; decide)
+  have early := fun {u v : V} => earlier_position (xs := xs) (u := u) (v := v) (fun w => Nat.le_of_eq (once w))
+  refine ⟨covers, fun u v => ⟨early, ?_⟩⟩
+  intro lt
+  have diff : u ≠ v := fun eq => Nat.lt_irrefl _ (eq ▸ lt)
+  rcases before_or_before diff (covers u) (covers v) with forward | back
+  · exact forward
+  · exact False.elim (Nat.lt_asymm lt (early back))
+
+/-- Each nonroot occurs once in its own parent's batch and nowhere else. -/
+def ExactBatches [DecidableEq V] (root : V) (first : V → V) (batch : V → List V) : Prop :=
+  ∀ p v, occurrences v (batch p) = if v ≠ root ∧ first v = p then 1 else 0
+
+private theorem expanded_occurrences [DecidableEq V] {root : V} {first : V → V} {batch : V → List V}
+    (exactB : ExactBatches root first batch) (front : List V) (v : V) :
+    occurrences v (expand batch front) = if v = root then 0 else occurrences (first v) front := by
+  induction front with
+  | nil => simp [expand, occurrences]
+  | cons p front ih =>
+    rw [expand, occurrences_append, exactB, ih]
+    by_cases nr : v = root <;> simp [nr, occurrences]
+
+/-- Read one complete FIFO layer, and start the next with the ordered batches
+    of this one. The published input supplies a finite maximum depth. -/
+def treeWord (batch : V → List V) : Nat → List V → List V
+  | 0, _ => []
+  | fuel + 1, front => front ++ treeWord batch fuel (expand batch front)
+
+private theorem treeWord_invariant [DecidableEq V] {root : V} {edge : V → V → Prop}
+    {level : V → Nat} {first : V → V} {batch : V → List V}
+    (levels : BFSLevels root edge level) (discovery : PreviousParent root edge level first)
+    (exactB : ExactBatches root first batch) (fuel d : Nat) (front : List V)
+    (bound : ∀ v, level v < d + fuel)
+    (wave : ∀ v, occurrences v front = if level v = d then 1 else 0) :
+    QueueRun batch front (treeWord batch fuel front) ∧
+      ∀ v, occurrences v (treeWord batch fuel front) = if d ≤ level v then 1 else 0 := by
+  induction fuel generalizing d front with
+  | zero =>
+    have empty : front = [] := by
+      cases front with
+      | nil => rfl
+      | cons v rest =>
+        have short := bound v
+        have h := wave v
+        simp [occurrences, show level v ≠ d by omega] at h
+        omega
+    subst front
+    refine ⟨QueueRun.done, fun v => ?_⟩
+    have := bound v
+    simp [treeWord, occurrences, show ¬ d ≤ level v by omega]
+  | succ fuel ih =>
+    have next (v : V) : occurrences v (expand batch front) = if level v = d + 1 then 1 else 0 := by
+      rw [expanded_occurrences exactB]
+      by_cases nr : v = root
+      · subst v
+        simp [levels.rootZero]
+      · rw [if_neg nr, wave]
+        have step := (discovery v nr).2
+        by_cases h : level (first v) = d <;> simp [h, show (level v = d + 1) ↔ (level (first v) = d) by omega]
+    obtain ⟨run, count⟩ := ih (d + 1) (expand batch front) (fun v => by have := bound v; omega) next
+    constructor
+    · have drained := (drainFront batch front [] (treeWord batch (fuel+1) front)).mpr
+        ⟨_, rfl, by simpa using run⟩
+      simpa using drained
+    · intro v
+      rw [treeWord, occurrences_append, wave, count]
+      split <;> split <;> split <;> omega
+
+theorem treeWord_queue_and_index [DecidableEq V] {root : V} {edge : V → V → Prop}
+    {level : V → Nat} {first : V → V} {batch : V → List V}
+    (levels : BFSLevels root edge level) (discovery : PreviousParent root edge level first)
+    (exactB : ExactBatches root first batch) (height : Nat) (bound : ∀ v, level v ≤ height) :
+    let word := treeWord batch (height + 1) [root]
+    QueueRun batch [root] word ∧ Indexed (fun v => position v word) word := by
+  have initial (v : V) : occurrences v [root] = if level v = 0 then 1 else 0 := by
+    by_cases h : v = root
+    · simp [occurrences, h, levels.rootZero]
+    · have nz : level v ≠ 0 := fun eq => h (levels.onlyRoot v eq)
+      simp [occurrences, h, nz]
+  obtain ⟨run, once⟩ := treeWord_invariant levels discovery exactB (height+1) 0 [root]
+    (fun v => by have := bound v; omega) initial
+  exact ⟨run, indexed_of_once (fun v => by simpa using once v)⟩
+
+theorem treeWord_replay_iff_projection [DecidableEq V] {root : V} {edge direction : V → V → Prop}
+    {level : V → Nat} {first last : V → V} {batch : V → List V}
+    (levels : BFSLevels root edge level) (discovery : PreviousParent root edge level first)
+    (atRoot : first root = root) (directions : Directions edge level direction)
+    (exactB : ExactBatches root first batch) (height n : Nat) (bound : ∀ v, level v ≤ height)
+    (rowsCover : height ≤ 2 ^ n) (pairs : List (V × V))
+    (listed : ∀ u v, (u, v) ∈ pairs ↔ LocalArc root edge direction level first last u v) :
+    let word := treeWord batch (height + 1) [root]
+    let rank := fun v => position v word
+    (GraphQueueRun edge root batch [] [root] word ∧ DirectionComparisons direction rank ∧
+      LastNeighbor root edge rank last) ↔
+    (ParentIncoming root edge direction level last ∧
+      honorsProjection rank (projectComparisons level (jumpRows first n) pairs)) := by
+  obtain ⟨queue, indexed⟩ := treeWord_queue_and_index levels discovery exactB height bound
+  apply fixedReplay_iff_binaryProjection levels discovery atRoot directions indexed queue
+  · intro u v self
+    have unique (w : V) : occurrences w (batch u) ≤ 1 := by rw [exactB]; split <;> decide
+    exact Nat.lt_irrefl _ (earlier_position unique self)
+  · intro u v
+    rw [← occurrences_pos_iff, exactB]
+    split <;> simp_all
+  · exact fun v => Nat.le_trans (bound v) rowsCover
+  · exact listed
+
+/-- The witness builder takes the children of each vertex in the order in
+    which they occur in the supplied topological permutation. -/
+def childBatch [DecidableEq V] (root : V) (first : V → V) (top : List V) (p : V) : List V :=
+  top.filter (fun v => decide (v ≠ root ∧ first v = p))
+
+private theorem filter_occurrences [DecidableEq V] (test : V → Bool) (v : V) (xs : List V) :
+    occurrences v (xs.filter test) = if test v then occurrences v xs else 0 := by
+  induction xs with
+  | nil => simp [occurrences]
+  | cons u xs ih =>
+    by_cases same : v = u
+    · subst u
+      cases h : test v <;> simp [List.filter, h, ih, occurrences]
+    · cases hu : test u <;> cases hv : test v <;> simp [List.filter, hu, hv, same, ih, occurrences]
+
+private theorem childBatch_exact [DecidableEq V] {top : List V} (root : V) (first : V → V)
+    (once : ∀ v, occurrences v top = 1) : ExactBatches root first (childBatch root first top) := by
+  intro p v
+  simp [childBatch, filter_occurrences, once]
+
+private theorem before_filter {xs : List V} {u v : V} (test : V → Bool) (keepU : test u = true)
+    (keepV : test v = true) (h : Before u v xs) : Before u v (xs.filter test) := by
+  have distribute (left right : List V) :
+      (left ++ right).filter test = left.filter test ++ right.filter test := by
+    induction left with
+    | nil => rfl
+    | cons w left ih => cases ok : test w <;> simp [List.filter, ok, ih]
+  obtain ⟨pre, mid, post, rfl⟩ := h
+  exact ⟨pre.filter test, mid.filter test, post.filter test, by
+    simp [distribute, List.filter, keepU, keepV]⟩
+
+private theorem queue_contains_batch {batch : V → List V} {pending word : List V}
+    (run : QueueRun batch pending word) {p s t : V} (seen : p ∈ word) (early : Before s t (batch p)) :
+    Before s t word := by
+  induction run with
+  | done => cases seen
+  | @step u rest output next ih =>
+    rcases List.mem_cons.mp seen with head | later
+    · subst u
+      obtain ⟨tail, eq⟩ := queueOutput_has_pending_prefix next
+      rw [eq, List.append_assoc]
+      exact before_append_right (xs := [p]) (before_append_right (xs := rest) (before_append_left early))
+    · exact before_append_right (xs := [_]) (ih later)
+
+private theorem split_same_layer {root : V} {edge : V → V → Prop} {level : V → Nat}
+    {first : V → V} (levels : BFSLevels root edge level) (discovery : PreviousParent root edge level first)
+    {u v s t : V} (same : level u = level v) (split : FirstSplit first u v s t) :
+    level s = level t := by
+  induction split with
+  | siblings _ _ => exact same
+  | @deeper u v s t different _ ih =>
+    have diff : u ≠ v := fun eq => different (congrArg first eq)
+    have du := (discovery u (notRoot_of_distinct_same_layer levels same diff)).2
+    have dv := (discovery v (notRoot_of_distinct_same_layer levels same.symm diff.symm)).2
+    exact ih (by omega)
+
+private theorem honorsProjection_change_rank [DecidableEq V] {root : V} {edge : V → V → Prop}
+    {level a b : V → Nat} {first : V → V} (levels : BFSLevels root edge level)
+    (discovery : PreviousParent root edge level first) (atRoot : first root = root)
+    (n : Nat) (depth : ∀ v, level v ≤ 2 ^ n)
+    (agree : ∀ s t, s ≠ root → t ≠ root → first s = first t → s ≠ t → (a s < a t ↔ b s < b t))
+    (pairs : List (V × V)) :
+    let pr := projectComparisons level (jumpRows first n) pairs
+    honorsProjection a pr ↔ honorsProjection b pr := by
+  induction pairs with
+  | nil => simp [projectComparisons, honorsProjection, honors]
+  | cons p rest ih =>
+    obtain ⟨u, v⟩ := p
+    simp only [projectComparisons]
+    split
+    · rfl
+    next good =>
+      split
+      next same =>
+        have split := binarySplit_correct levels discovery atRoot n same (fun eq => good (Or.inl eq)) (depth u)
+        have ⟨siblings, different⟩ := firstSplit_siblings split
+        have layer := split_same_layer levels discovery same split
+        rw [honors_prepend, honors_prepend]
+        exact and_congr (agree _ _ (notRoot_of_distinct_same_layer levels layer different)
+          (notRoot_of_distinct_same_layer levels layer.symm different.symm) siblings different) ih
+      next => exact ih
+
+/-- For the word reconstructed from a single vertex permutation, testing
+    the projected arcs on that permutation is equivalent to graph FIFO replay
+    with the prescribed last parents and orientations on the reconstructed word. -/
+theorem witnessFromOrder_iff [DecidableEq V] {root : V} {edge direction : V → V → Prop}
+    {level : V → Nat} {first last : V → V} (levels : BFSLevels root edge level)
+    (discovery : PreviousParent root edge level first) (atRoot : first root = root)
+    (directions : Directions edge level direction) (top : List V) (once : ∀ v, occurrences v top = 1)
+    (height n : Nat) (bound : ∀ v, level v ≤ height) (rowsCover : height ≤ 2 ^ n) (pairs : List (V × V))
+    (listed : ∀ u v, (u, v) ∈ pairs ↔ LocalArc root edge direction level first last u v) :
+    let batch := childBatch root first top
+    let word := treeWord batch (height + 1) [root]
+    let rank := fun v => position v word
+    (GraphQueueRun edge root batch [] [root] word ∧ DirectionComparisons direction rank ∧
+      LastNeighbor root edge rank last) ↔
+    (ParentIncoming root edge direction level last ∧
+      honorsProjection (fun v => position v top) (projectComparisons level (jumpRows first n) pairs)) := by
+  let batch := childBatch root first top
+  let word := treeWord batch (height + 1) [root]
+  have exactB := childBatch_exact root first once
+  obtain ⟨queue, idx⟩ := treeWord_queue_and_index levels discovery exactB height bound
+  have topIdx := indexed_of_once once
+  apply (treeWord_replay_iff_projection levels discovery atRoot directions exactB height n bound rowsCover pairs listed).trans
+  apply and_congr_right
+  intro _
+  apply honorsProjection_change_rank levels discovery atRoot n (fun v => Nat.le_trans (bound v) rowsCover)
+  have lift (s t : V) (ns : s ≠ root) (nt : t ≠ root) (siblings : first s = first t)
+      (early : position s top < position t top) : position s word < position t word := by
+    apply (idx.before s t).mp
+    apply queue_contains_batch queue (idx.covers (first t))
+    apply before_filter (test := fun v => decide (v ≠ root ∧ first v = first t))
+    · simp [ns, siblings]
+    · simp [nt]
+    · exact (topIdx.before s t).mpr early
+  intro s t ns nt siblings different
+  refine ⟨fun h => ?_, lift s t ns nt siblings⟩
+  rcases before_or_before different (topIdx.covers s) (topIdx.covers t) with forward | backward
+  · exact (topIdx.before s t).mp forward
+  · exact False.elim (Nat.lt_asymm h (lift t s nt ns siblings.symm ((topIdx.before t s).mp backward)))
+
+#print axioms witnessFromOrder_iff
+#print axioms treeWord_queue_and_index
+#print axioms treeWord_replay_iff_projection
+#print axioms jumpRow_depth
+#print axioms binarySplit_correct
+#print axioms projectComparisons_correct
+#print axioms fixedReplay_iff_binaryProjection
 #print axioms queueRun_iff_layerRun
 #print axioms childBefore_of_parentBefore
 #print axioms graphQueue_iff_freshAt
